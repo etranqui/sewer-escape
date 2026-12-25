@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Jell-O’s Sewer Escape</title>
-<meta name="claude:search" content="A pixel art side-scrolling platformer game where a purple blob hero escapes a sewer. The player jumps, climbs walls, shoots slime at rats and an alligator, avoids toxic green goo, and collects three keys to unlock the exit door. Each stage is randomly generated and ends with fireworks. Similar to a retro Mario-style platformer.">
+<meta name="claude:search" content="A pixel art side-scrolling platformer game where a purple blob hero escapes a sewer. The player jumps, climbs walls, shoots slime at rats, an alligator and an octopus, avoids toxic green goo, and collects three keys to unlock the exit door. Each stage is randomly generated and ends with fireworks. Similar to a retro Mario-style platformer.">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
@@ -85,7 +85,7 @@ html.app #touch{top:env(safe-area-inset-top,0px);right:env(safe-area-inset-right
 <body>
 <main class="wrap">
   <h1>Jell-O’s Sewer Escape</h1>
-  <p class="sub">Version 18 (smaller dead zone) · Click the game, then press Enter to start. On a touchscreen, just tap!</p>
+  <p class="sub">Version 19 (Goo Octopus) · Click the game, then press Enter to start. On a touchscreen, just tap!</p>
   <div class="screen">
     <canvas id="game" width="320" height="192" tabindex="0" aria-label="Jell-O’s Sewer Escape game screen"></canvas>
     <div id="touch" aria-hidden="true">
@@ -95,7 +95,7 @@ html.app #touch{top:env(safe-area-inset-top,0px);right:env(safe-area-inset-right
     </div>
     <button id="fs" tabindex="-1" aria-label="Full screen"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
   </div>
-  <p class="goal">Find 3 keys 🔑 and defeat the Gator Boss 🐊 to open the exit door. Watch out for rats, goo monsters, sewer crocodiles, and poison-spitting goo pits! Blue crystals 💎 power up your blasts.</p>
+  <p class="goal">Find 3 keys 🔑 and beat the surprise boss (Gator 🐊 or Goo Octopus 🐙) to open the exit door. Watch out for rats, goo monsters, sewer crocodiles, and poison-spitting goo pits! Blue crystals 💎 power up your blasts.</p>
   <ul class="controls">
     <li><b>Move</b> <span><kbd>A</kbd> <kbd>D</kbd> or <kbd>←</kbd> <kbd>→</kbd></span></li>
     <li><b>Jump</b> <span><kbd>W</kbd> or <kbd>↑</kbd></span></li>
@@ -417,13 +417,13 @@ function lockOn(){
   for (const r of lvl.rats) test(r, r.alive);
   for (const s of lvl.slimes) test(s, s.alive);
   for (const c of lvl.crocs) test(c, c.alive);
-  const g = lvl.gator; test(g, !g.dead && g.active);
+  const g = lvl.gator; test(g, !g.dead && g.active && g.mode !== 'under');
   aimLock = best;
 }
 function applyAimLock(){
   const e = aimLock;
   if (!e) return;
-  if (e.alive === false || e.dead) { aimLock = null; return; }
+  if (e.alive === false || e.dead || e.mode === 'under') { aimLock = null; return; }
   mouseX = e.x + e.w / 2 - camX; mouseY = e.y + e.h / 2;
 }
 
@@ -507,6 +507,8 @@ function genLevel(stage){
   const gator = { x:(A + 12) * T, y:10 * T - 24, w:51, h:24, dir:-1, minX:(A + 2) * T, maxX:(A + 17) * T - 51,
     groundY:10 * T - 24, arenaX:A * T, hp, maxHp:hp, flash:0, anim:0, dead:false, vy:0,
     active:false, mode:'walk', timer:90, shots:0, open:false, shake:0, jumpVx:0 };
+  gator.kind = Math.random() < 0.5 ? 'octo' : 'gator';
+  if (gator.kind === 'octo') Object.assign(gator, { w:32, h:32, groundY:10 * T - 32, y:10 * T, maxX:(A + 17) * T - 32, ink:0 });
   return { map, mapW, keys:keyList, rats, slimes, crocs, pits, gator, hints, arena:{ c0:A, c1:A + 22 }, door:{ x:doorC * T, y:8 * T, w:16, h:32 }, startG:cols[2].g };
 }
 
@@ -594,6 +596,74 @@ function gooHurt(){
   const hit = p.invuln <= 0;
   p.invuln = Math.max(p.invuln, 75);
   if (hit) loseLife();
+}
+
+/* ---------- Goo Octopus boss ---------- */
+const octoSpr = makeSprite([
+"....kkkkkkk.....","....kkkkkkk.....","....krrrrrk.....","..kkkkkkkkkkk...",
+"....oggggggo....","..ogglggggggo...",".oglggggggggggo.",".ogwwgggggwwggo.",
+".ogwkgggggwkggo.",".oggggggggggggo.",".ogggpkkkpggggo.","..oggggggggggo..",
+".oggoggoggoggo..","oggo.oggo.oggogo","ogo..ogo..ogo.go",".o....o....o..o."
+], { k:'#1a1a2a', r:'#ff3b5c', o:'#06403a', g:'#22c9a0', l:'#b6fff0', w:'#ffffff', p:'#ff6fa8' });
+function updateOcto(){
+  const g = lvl.gator, floor = 10 * T;
+  if (g.dead) { g.vy += 0.3; g.y += g.vy; g.ink = 0; return; }
+  if (!g.active) {
+    if (p.x > g.arenaX + T) {
+      g.active = true; g.mode = 'under'; g.timer = 120; g.cycle = 0;
+      for (let y = 1; y < 10; y++) if (!lvl.map[y][lvl.arena.c0]) lvl.map[y][lvl.arena.c0] = 4;
+      msg = { text:'GOO OCTOPUS: "BLIMEY!"', t:150 }; sfx.clang(); bossIntroT = 110;
+    }
+    return;
+  }
+  g.anim++; g.timer--;
+  if (g.flash > 0) g.flash--;
+  if (g.ink > 0) g.ink--;
+  const angry = g.hp <= g.maxHp / 2;
+  if (g.mode === 'under') {
+    g.y = floor;
+    if (g.anim % 5 === 0) burst(g.x + Math.random() * g.w, floor - 2, ['#5bff3a', '#c8ffb0'], 2, 0.7, -0.02, 18);
+    if (g.timer <= 0) { g.mode = 'rise'; sfx.bloop(); shakeT = 12; }
+  } else if (g.mode === 'rise') {
+    g.y = Math.max(g.groundY, g.y - 1.6);
+    if (g.y === g.groundY) {
+      g.mode = 'attack'; g.timer = 150; g.cycle++;
+      if (g.cycle % 2 === 0) { g.ink = 200; msg = { text:'"INK TIME!"', t:80 }; sfx.roar(); }
+    }
+  } else if (g.mode === 'attack') {
+    if (g.timer % (angry ? 30 : 45) === 0) {
+      const sx = g.x + g.w / 2, dx = p.x + p.w / 2 - sx;
+      for (const k of (angry ? [0.7, 1, 1.3] : [1])) foeShots.push({ x:sx - 3, y:g.y + 8, w:6, h:6, vx:dx * k / 60, vy:-3.5, g:0.12, life:160 });
+      sfx.spit();
+    }
+    if (g.timer <= 0) { g.mode = 'sink'; msg = { text:'"CHEERIO!"', t:60 }; }
+  } else {
+    g.y += 1.6;
+    if (g.y >= floor) {
+      g.mode = 'under'; g.timer = angry ? 55 : 80;
+      g.x = Math.max(g.minX, Math.min(g.maxX, p.x - 10));
+    }
+  }
+  if (g.mode !== 'under' && overlap(p, { x:g.x + 5, y:g.y + 6, w:g.w - 10, h:floor - g.y - 6 })) hurtBy(g.x + g.w / 2);
+}
+function drawOcto(cx){
+  const g = lvl.gator, x = Math.round(g.x - cx), floor = 10 * T;
+  if (!g.dead) { ctx.fillStyle = '#33c024'; ctx.fillRect(x - 4, floor - 2, g.w + 8, 3); }
+  ctx.save();
+  if (!g.dead) { ctx.beginPath(); ctx.rect(0, 0, W, floor); ctx.clip(); }
+  if (g.flash > 0) ctx.globalAlpha = 0.5;
+  ctx.drawImage(octoSpr, x, Math.round(g.y), g.w, g.h);
+  ctx.restore();
+}
+function drawInk(){
+  const g = lvl.gator;
+  if (g.kind !== 'octo' || g.dead || !(g.ink > 0)) return;
+  ctx.globalAlpha = Math.min(0.92, g.ink / 40);
+  ctx.fillStyle = '#140a24';
+  for (const [x, y, r] of [[105, 70, 34], [140, 95, 30], [210, 60, 28], [235, 90, 22], [80, 100, 20]]) {
+    ctx.beginPath(); ctx.arc(x + Math.sin(frame * 0.03 + x) * 6, y, r, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
 }
 
 /* ---------- update ---------- */
@@ -743,6 +813,7 @@ function updateCrocs(){
 }
 
 function updateGator(){
+  if (lvl.gator.kind === 'octo') return updateOcto();
   const g = lvl.gator;
   if (g.dead) { g.vy += 0.3; g.y += g.vy; g.x += g.dir * 0.6; return; }
   g.anim++;
@@ -951,7 +1022,7 @@ function updateBullets(){
       if (!b.dead && !s.dead && overlap(b, s)) { b.dead = true; s.dead = true; burst(s.x + 3, s.y + 3, ['#5bff3a', '#c48bff'], 8, 1.2); }
     }
     const g = lvl.gator;
-    if (!b.dead && !g.dead && g.active && g.mode !== 'enter' && g.mode !== 'mutate' && overlap(b, g)) {
+    if (!b.dead && !g.dead && g.active && g.mode !== 'enter' && g.mode !== 'mutate' && g.mode !== 'under' && overlap(b, g)) {
       b.dead = true; g.hp -= b.dmg || 1; g.flash = 6; sfx.gatorHit();
       burst(b.x + 2, b.y + 2, ['#c48bff', '#3f9a3a'], 8, 1.4);
       if (g.hp <= 0) {
@@ -962,7 +1033,7 @@ function updateBullets(){
         foeShots = []; waves = [];
         for (let y = 1; y < 10; y++) if (lvl.map[y][lvl.arena.c0] === 4) lvl.map[y][lvl.arena.c0] = 0;
         setTimeout(sfx.clang, 600);
-        msg = { text:'YOU BEAT THE GATOR BOSS!', t:160 };
+        msg = { text:g.kind === 'octo' ? 'YOU BEAT THE GOO OCTOPUS!' : 'YOU BEAT THE GATOR BOSS!', t:160 };
       }
     }
   }
@@ -983,7 +1054,7 @@ function updatePickups(){
   if (overlap(p, lvl.door)) {
     if (keysGot >= 3 && lvl.gator.dead) win();
     else if (lockedCD === 0) {
-      msg = { text:keysGot < 3 ? `LOCKED! NEED ${3 - keysGot} MORE KEY${3 - keysGot > 1 ? 'S' : ''}` : 'BEAT THE GATOR BOSS FIRST!', t:90 };
+      msg = { text:keysGot < 3 ? `LOCKED! NEED ${3 - keysGot} MORE KEY${3 - keysGot > 1 ? 'S' : ''}` : 'BEAT THE BOSS FIRST!', t:90 };
       sfx.locked(); lockedCD = 90;
     }
   }
@@ -1243,7 +1314,8 @@ function drawWorld(cx, entities = true){
     }
   }
   const g = lvl.gator;
-  if (g.active && g.y < H + 40) {
+  if (g.active && g.y < H + 40 && g.kind === 'octo') drawOcto(cx);
+  else if (g.active && g.y < H + 40) {
     const sh = g.shake ? ((frame >> 1) % 2 ? 1 : -1) : 0;
     drawGator(Math.round(g.x - cx) + sh, Math.round(g.y), g.spinVis ? -g.dir : g.dir, !g.dead && g.open, g.flash > 0, g.dead, g.hp <= g.maxHp / 2, false, g.mutVis, g.w);
   }
@@ -1349,11 +1421,11 @@ function drawHUD(){
   if (muted) text('SOUND OFF', W - 5, 16, 6, '#8a7aa0', 'right');
   const g = lvl.gator;
   if (g.active && !g.dead && state === 'play') {
-    text(g.mutated ? 'MUTANT GATOR BOSS' : 'GATOR BOSS', W / 2, 4, 6, g.mutated ? '#ff8ae0' : '#ff9b9b', 'center');
+    text(g.kind === 'octo' ? 'GOO OCTOPUS' : g.mutated ? 'MUTANT GATOR BOSS' : 'GATOR BOSS', W / 2, 4, 6, g.mutated ? '#ff8ae0' : '#ff9b9b', 'center');
     ctx.fillStyle = '#000'; ctx.fillRect(W / 2 - 51, 12, 102, 6);
     ctx.fillStyle = g.mutated ? '#ff4dd2' : g.hp <= g.maxHp / 2 ? '#ff2b2b' : '#ff7a3d';
     ctx.fillRect(W / 2 - 50, 13, Math.round(100 * g.hp / g.maxHp), 4);
-    if (!g.mutated) { ctx.fillStyle = '#ffffff'; ctx.fillRect(W / 2 - 50 + 30, 12, 1, 6); }
+    if (!g.mutated && g.kind !== 'octo') { ctx.fillStyle = '#ffffff'; ctx.fillRect(W / 2 - 50 + 30, 12, 1, 6); }
   }
   if (bossIntroT > 0 && state === 'play') {
     ctx.globalAlpha = Math.min(1, bossIntroT / 20);
@@ -1387,6 +1459,7 @@ function draw(){
   drawWorld(cx, true);
   if (state !== 'over') drawPlayer(cx);
   drawParticles(cx);
+  drawInk();
   drawHUD();
   if (state === 'play' && stickOn) drawStickAim(cx);
   if (state === 'play' && aimLock) drawLockRing(cx);
